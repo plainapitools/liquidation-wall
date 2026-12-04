@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { markets, pacBook, phxBook, positions } from "@/lib/data";
+import { markets, pacBook, positions } from "@/lib/data";
 import { absorb, liquidated } from "@/lib/wall";
 
 export const maxDuration = 120;
@@ -20,11 +20,11 @@ export async function GET(req: Request) {
       const liq = Number.isFinite(liqRaw) && liqRaw > 0 ? liqRaw : null;
       const base = { symbol: p.symbol, side, size: Number(p.amount), entry: Number(p.entry_price), liq, mark: m?.mark ?? null };
       if (!m || liq == null) return { ...base, distPct: null, ahead: null, book: null };
-      const [pb, xb] = await Promise.all([pacBook(p.symbol, m.mark), phxBook(p.symbol)]);
+      const pb = await pacBook(p.symbol, m.mark); // Pacifica book: where Pacifica liquidations fill
       // Others' liquidations that fire before price reaches yours (exclude your own position).
       const others = pos.positions.filter((o) => o.account !== wallet);
       const ahead = liquidated(others, p.symbol, m.mark, liq);
-      const book = absorb({ bids: [...pb.bids, ...xb.bids], asks: [...pb.asks, ...xb.asks] }, m.mark, liq);
+      const book = pb ? absorb(pb, m.mark, liq) : null;
       return { ...base, notional: Number(p.amount) * m.mark, distPct: ((liq - m.mark) / m.mark) * 100, ahead, book };
     }));
     return NextResponse.json({ wallet, rows });

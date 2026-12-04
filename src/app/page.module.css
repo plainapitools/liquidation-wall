@@ -28,7 +28,9 @@
 .foot { margin-top: 40px; color: var(--muted); font-size: 13px; }
 .foot a { color: var(--fg); }
 @media (max-width: 640px) {
-  .table th:nth-child(5), .table td:nth-child(5) { display: none; }
+  .table th, .table td { padding: 10px 6px; }
+  .overview th:nth-child(2), .overview td:nth-child(2) { display: none; }
+  .near th:nth-child(4), .near td:nth-child(4) { display: none; }
   .riskInline { display: block; }
   .totals b { font-size: 24px; }
 }
@@ -50,12 +52,15 @@
 .medium { color: var(--warn); }
 .low { color: var(--fg); }
 .none { color: var(--muted); }
+.unknown { color: var(--muted); }
+.warnTxt { color: var(--warn); }
+.near td:first-child { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .slider { display: flex; gap: 16px; align-items: center; margin: 8px 0 12px; flex-wrap: wrap; }
 .slider input { flex: 1 1 280px; accent-color: var(--accent); }
 .heat { display: flex; align-items: flex-end; gap: 2px; height: 180px; padding: 22px 0 0; border-bottom: 1px solid var(--line); }
 .bin { flex: 1; height: 100%; display: flex; align-items: flex-end; position: relative; }
 .binOn { background: rgba(255,255,255,0.06); }
 .bin i { display: block; width: 100%; position: absolute; bottom: 0; }
-.long { background: var(--bad); }
-.short { background: var(--accent); }
+.long { background: var(--accent); }
+.short { background: var(--bad); }
 .binLabel { position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--muted); white-space: nowrap; }

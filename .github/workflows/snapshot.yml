@@ -1,0 +1,31 @@
+# Crawls Pacifica positions slowly (inside its rate limit) and publishes one JSON to the `data` branch.
+# The app only reads that file, so no visitor ever waits for a crawl. Then it warms the live endpoints.
+name: snapshot
+on:
+  schedule: [{ cron: "*/10 * * * *" }]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: snapshot, cancel-in-progress: false }
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node scripts/snapshot.ts > /tmp/snapshot.json
+      - name: Publish to data branch (single commit, force-pushed, no Vercel deploy)
+        run: |
+          mkdir /tmp/data && cd /tmp/data && git init -q -b data
+          cp /tmp/snapshot.json .
+          echo '{"git":{"deploymentEnabled":false}}' > vercel.json
+          git add . && git -c user.name=snapshot-bot -c user.email=actions@github.com commit -qm "snapshot $(date -u +%FT%TZ)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+      - name: Warm live endpoints
+        run: |
+          sleep 60  # raw.githubusercontent.com caches up to 5 min; the app re-reads every 60s
+          for p in "/api/wall" "/api/wall?symbol=SOL" "/api/wall?symbol=BTC" "/api/wall?symbol=ETH"; do
+            curl -s -o /dev/null -w "%{http_code} %{time_total}s $p\n" --max-time 120 "https://liquidation-wall.vercel.app$p" || true
+          done
