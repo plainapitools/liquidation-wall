@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { markets, pacBook, phxBook, pool, positions, spotSell, SPOT, type Position } from "@/lib/data";
+import { jlp, markets, pacBook, phxBook, pool, positions, spotSell, SPOT, type Position } from "@/lib/data";
 import { absorb, bins, liquidated, live, risk, wall } from "@/lib/wall";
 
 export const maxDuration = 120;
@@ -22,7 +22,7 @@ function coverage(ps: Position[], symbol: string, mark: number, oi: number) {
 export async function GET(req: Request) {
   const q = (new URL(req.url).searchParams.get("symbol") ?? "").toUpperCase();
   try {
-    const [ms, pos] = await Promise.all([markets(), positions()]);
+    const [ms, pos, jlpInfo] = await Promise.all([markets(), positions(), jlp()]);
     const meta = { accounts: pos.accounts, failed: pos.failed, at: pos.at, jupAt: pos.jup?.at ?? null };
     // Risk ratio is Pacifica-only: Pacifica liquidations fill on the Pacifica book. Jupiter liquidations close at the oracle price
     // against the JLP pool (no book), so they are shown next to it, never added to it.
@@ -59,7 +59,7 @@ export async function GET(req: Request) {
       .sort((a, b) => Math.abs(a.distPct) - Math.abs(b.distPct))
       .slice(0, 10);
     return NextResponse.json({
-      market: m, rows, nearest, bins: bins(pos.positions, symbol, m.mark), phoenixListed: xb.bids.length > 0, bookOk: pb != null,
+      market: m, rows, nearest, bins: bins(pos.positions, symbol, m.mark), phoenixListed: xb.bids.length > 0, bookOk: pb != null, jlp: jlpInfo && jlpInfo.assets[symbol] ? { assetUsd: jlpInfo.assets[symbol], totalUsd: jlpInfo.totalUsd } : null,
       seen: coverage(pac, symbol, m.mark, m.oi), jupSeen: jupSeen(jup, symbol, m.mark),
       spot: spotOut == null ? null : { inUsd: down10.liqUsd, outUsd: spotOut }, ...meta,
     });

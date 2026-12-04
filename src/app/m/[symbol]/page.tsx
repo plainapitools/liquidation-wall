@@ -11,7 +11,7 @@ type Data = {
   rows: Row[]; bins: Bin[]; nearest: Near[]; phoenixListed: boolean;
   seen: { long: number; short: number; pct: number | null };
   jupSeen: { long: number; short: number; count: number } | null;
-  spot: { inUsd: number; outUsd: number } | null; accounts: number; at: number;
+  spot: { inUsd: number; outUsd: number } | null; accounts: number; at: number; jupAt: number | null; jlp: { assetUsd: number } | null;
 };
 
 const usd = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : n >= 1000 ? `$${Math.round(n / 1000)}K` : `$${Math.round(n)}`);
@@ -49,7 +49,7 @@ export default function Market({ params }: { params: Promise<{ symbol: string }>
       <p className={styles.note}>
         Positions seen: {usd(d.seen.long)} long, {usd(d.seen.short)} short, about {d.seen.pct == null ? "?" : Math.round(d.seen.pct)}% of exchange open interest ({d.accounts} largest Pacifica leaderboard accounts).
         Liquidation prices assume other positions stay still; in a correlated dump real liquidations come earlier.
-        {d.jupSeen && <> Jupiter Perps: all {d.jupSeen.count} open on-chain positions, {usd(d.jupSeen.long)} long, {usd(d.jupSeen.short)} short (100% coverage, read from chain).</>}
+        {d.jupSeen && <> Jupiter Perps: all {d.jupSeen.count} open on-chain positions, {usd(d.jupSeen.long)} long, {usd(d.jupSeen.short)} short (all positions over $100 on SOL/ETH/BTC, read from chain{d.jupAt ? ` at ${new Date(d.jupAt).toLocaleTimeString()}${Date.now() - d.jupAt > 3_600_000 ? " (over 1h old)" : ""}` : ""}).</>}
       </p>
       <div className={styles.slider}>
         <label>Price move: <b className={falling ? styles.loss : styles.real}>{move > 0 ? "+" : ""}{move}%</b></label>
@@ -62,7 +62,7 @@ export default function Market({ params }: { params: Promise<{ symbol: string }>
         <div><span>Cascade risk</span><b className={styles[row.risk]}>{row.risk}</b></div>
         {d.jupSeen && <div><span>Jupiter Perps liquidated</span><b>{usd(row.jupUsd)}</b></div>}
       </section>
-      {d.jupSeen && <p className={styles.note}>Jupiter Perps: {usd(row.jupUsd)} ({row.jupCount} positions) liquidates in the same range. Jupiter liquidations close at the oracle price against the JLP pool, not into an order book, so they are not in the book risk ratio (Pacifica only).</p>}
+      {d.jupSeen && <p className={styles.note}>Jupiter Perps: {usd(row.jupUsd)} ({row.jupCount} positions) liquidates in the same range. Jupiter liquidations close at the oracle price against the JLP pool, not into an order book, so they are not in the book risk ratio (Pacifica only).{d.jlp ? ` The pool holds ${usd(d.jlp.assetUsd)} of ${d.market.symbol}: this range is ${((row.jupUsd / d.jlp.assetUsd) * 100).toFixed(1)}% of it.` : ""}</p>}
       {d.phoenixListed && <p className={styles.note}>Cross-venue: Phoenix holds another {usd(row.phxUsd)} of {falling ? "bids" : "asks"} in the same range. Pacifica liquidations fill on Pacifica, so Phoenix depth only helps through arbitrage and is not in the risk ratio.</p>}
       {d.spot && (
         <p className={styles.note}>

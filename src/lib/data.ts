@@ -162,7 +162,7 @@ export async function jupPositions(minUsd = 100): Promise<Position[]> {
 }
 
 // Written every ~10 min by .github/workflows/snapshot.yml to the `data` branch.
-const SNAPSHOT = "https://raw.githubusercontent.com/plainapitools/liquidation-wall/data/snapshot.json";
+export const SNAPSHOT = "https://raw.githubusercontent.com/plainapitools/liquidation-wall/data/snapshot.json";
 
 /** Latest position snapshot. Falls back to a small live crawl only if the snapshot cannot be read. */
 export async function positions(): Promise<Snapshot> {
@@ -171,6 +171,16 @@ export async function positions(): Promise<Snapshot> {
     if (Array.isArray(snap?.positions)) return snap as Snapshot;
     return crawl(60, 2); // ponytail: emergency path, ~60 accounts fit the rate limit in one request
   });
+}
+
+/** JLP pool size (Jupiter's public jlp-info): total and per-asset pool value in USD. null if unreachable. */
+export async function jlp(): Promise<{ totalUsd: number; assets: Record<string, number> } | null> {
+  return cached("jlp", 300_000, async () => {
+    const d = await getJson("https://perps-api.jup.ag/v1/jlp-info", 2);
+    const assets: Record<string, number> = {};
+    for (const c of d.custodies ?? []) assets[c.symbol] = Number(c.aumUsd) / 1e6;
+    return { totalUsd: Number(d.aumUsd) / 1e6, assets };
+  }).catch((e) => { console.error(e); return null; });
 }
 
 export type Candle = { t: number; o: number; h: number; l: number; c: number };
