@@ -6,6 +6,7 @@ import styles from "./page.module.css";
 type Side = { liqUsd: number; liqCount: number; bookUsd: number; ratio: number | null };
 type Row = { symbol: string; mark: number; oi: number; down: Side; up: Side; downRisk: string; upRisk: string };
 type Data = { rows: Row[]; accounts: number; coveredOi: number; totalOi: number; at: number };
+type Mine = { symbol: string; side: string; size: number; entry: number; liq: number | null; mark: number | null; notional?: number; distPct: number | null; ahead: { usd: number; count: number } | null; book: number | null };
 
 const usd = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `$${Math.round(n / 1000)}K` : `$${Math.round(n)}`);
 const RANK: Record<string, number> = { high: 3, medium: 2, low: 1, none: 0 };
@@ -18,6 +19,22 @@ function Cell({ s, r }: { s: Side; r: string }) {
 export default function Home() {
   const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState("");
+  const [wallet, setWallet] = useState("");
+  const [mine, setMine] = useState<Mine[] | null>(null);
+  const [mineErr, setMineErr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function checkMine(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setMine(null); setMineErr("");
+    try {
+      const r = await fetch(`/api/me?wallet=${encodeURIComponent(wallet.trim())}`);
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      setMine(j.rows);
+    } catch (e) { setMineErr((e as Error).message || "Something broke"); } finally { setBusy(false); }
+  }
+
   useEffect(() => {
     fetch("/api/wall").then(async (r) => { const j = await r.json(); if (r.ok) setD(j); else setErr(j.error); }).catch(() => setErr("Something broke"));
   }, []);
@@ -30,6 +47,24 @@ export default function Home() {
         <h1>Liquidation Wall</h1>
         <p>Where Solana perp traders get force-closed if price moves, and whether the order books can take it. Live positions from Pacifica, order books from Pacifica and Phoenix, spot from Jupiter.</p>
       </header>
+      <form onSubmit={checkMine} className={styles.form}>
+        <input value={wallet} onChange={(e) => setWallet(e.target.value)} placeholder="Your Pacifica wallet address: where are you vs the wall?" spellCheck={false} />
+        <button disabled={busy || !wallet.trim()}>{busy ? "Checking..." : "Check my positions"}</button>
+      </form>
+      {mineErr && <p className={styles.err}>{mineErr}</p>}
+      {mine && mine.length === 0 && <p className={styles.note}>No open Pacifica positions for this wallet.</p>}
+      {mine && mine.length > 0 && (
+        <ul className={styles.facts}>
+          {mine.map((p) => (
+            <li key={p.symbol + p.side}>
+              <b>{p.symbol} {p.side}</b> {p.notional ? usd(p.notional) : ""}:{" "}
+              {p.liq == null || p.distPct == null
+                ? "no price-based liquidation (your cross margin covers it)."
+                : <>liquidates at {p.liq.toPrecision(5)}, <b className={Math.abs(p.distPct) < 5 ? styles.high : ""}>{Math.abs(p.distPct).toFixed(1)}% away</b>. Before price gets there, <b className={styles.high}>{usd(p.ahead!.usd)}</b> of other traders&apos; positions ({p.ahead!.count}) liquidate first, against {usd(p.book!)} of resting book.{p.ahead!.usd > p.book! ? " Their forced orders exceed the book, so a cascade could carry price to you." : ""}</>}
+            </li>
+          ))}
+        </ul>
+      )}
       {err && <p className={styles.err}>{err}</p>}
       {!d && !err && <p className={styles.note}>Reading every big open position on Pacifica (first load takes up to a minute, then it is cached)...</p>}
       {d && (
