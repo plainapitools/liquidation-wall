@@ -58,13 +58,13 @@ export async function pool<T, R>(items: T[], n: number, fn: (t: T) => Promise<R>
 export type Market = { symbol: string; mark: number; oi: number; funding: number; volume24h: number };
 
 export async function markets(): Promise<Market[]> {
-  return cached("markets", 30_000, async () => {
-    const d = await getJson(`${PAC}/info/prices`);
-    return (d.data ?? []).map((m: any) => ({
-      symbol: m.symbol, mark: Number(m.mark), oi: Number(m.open_interest) * Number(m.mark),
-      funding: Number(m.funding), volume24h: Number(m.volume_24h),
-    })).sort((a: Market, b: Market) => b.oi - a.oi);
-  });
+  // Shared Next.js data cache (not a per-instance Map): every serverless instance sees the same mark for 30s,
+  // so the home page and /m/SOL compute liquidation totals from the same price.
+  const d = await getJson(`${PAC}/info/prices`, 4, 30);
+  return (d.data ?? []).map((m: any) => ({
+    symbol: m.symbol, mark: Number(m.mark), oi: Number(m.open_interest) * Number(m.mark),
+    funding: Number(m.funding), volume24h: Number(m.volume_24h),
+  })).sort((a: Market, b: Market) => b.oi - a.oi);
 }
 
 /** venue absent = Pacifica (older snapshots have no venue field). */
