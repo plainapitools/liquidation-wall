@@ -1,0 +1,5 @@
+:root { --bg: #0b0b0c; --panel: #141416; --line: #26262a; --fg: #ededee; --muted: #9a9aa2;
+  --accent: #5df2a3; --bad: #ff6b6b; --warn: #f5c451; color-scheme: dark; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-geist-sans), system-ui, sans-serif; }
+a { color: inherit; }

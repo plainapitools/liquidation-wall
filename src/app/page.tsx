@@ -1,0 +1,60 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import styles from "./page.module.css";
+
+type Side = { liqUsd: number; liqCount: number; bookUsd: number; ratio: number | null };
+type Row = { symbol: string; mark: number; oi: number; down: Side; up: Side; downRisk: string; upRisk: string };
+type Data = { rows: Row[]; accounts: number; coveredOi: number; totalOi: number; at: number };
+
+const usd = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `$${Math.round(n / 1000)}K` : `$${Math.round(n)}`);
+const RANK: Record<string, number> = { high: 3, medium: 2, low: 1, none: 0 };
+
+function Cell({ s, r }: { s: Side; r: string }) {
+  if (r === "none") return <td className={styles.muted}>none</td>;
+  return <td><b className={styles[r]}>{usd(s.liqUsd)}</b><span className={styles.muted}> vs {usd(s.bookUsd)} book</span></td>;
+}
+
+export default function Home() {
+  const [d, setD] = useState<Data | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    fetch("/api/wall").then(async (r) => { const j = await r.json(); if (r.ok) setD(j); else setErr(j.error); }).catch(() => setErr("Something broke"));
+  }, []);
+
+  const rows = [...(d?.rows ?? [])].sort((a, b) => Math.max(RANK[b.downRisk], RANK[b.upRisk]) - Math.max(RANK[a.downRisk], RANK[a.upRisk]) || b.oi - a.oi);
+
+  return (
+    <main className={styles.main}>
+      <header className={styles.head}>
+        <h1>Liquidation Wall</h1>
+        <p>Where Solana perp traders get force-closed if price moves, and whether the order books can take it. Live positions from Pacifica, order books from Pacifica and Phoenix, spot from Jupiter.</p>
+      </header>
+      {err && <p className={styles.err}>{err}</p>}
+      {!d && !err && <p className={styles.note}>Reading every big open position on Pacifica (first load takes up to a minute, then it is cached)...</p>}
+      {d && (
+        <>
+          <p className={styles.note}>
+            {d.accounts} largest accounts, {usd(d.coveredOi)} of {usd(d.totalOi)} open interest on the Pacifica leaderboard ({Math.round((d.coveredOi / d.totalOi) * 100)}%). Updated {new Date(d.at).toLocaleTimeString()}.
+            Liquidated = position size x liquidation price for positions whose liquidation price falls inside the move. Book = resting bids (or asks) inside the same range.
+          </p>
+          <table className={styles.table}>
+            <thead><tr><th>Market</th><th>Price</th><th>Open interest</th><th>If price falls 10%</th><th>If price rises 10%</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.symbol}>
+                  <td><Link href={`/m/${r.symbol}`} className={styles.sym}>{r.symbol}</Link></td>
+                  <td>{r.mark < 1 ? r.mark.toPrecision(3) : r.mark.toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
+                  <td>{usd(r.oi)}</td>
+                  <Cell s={r.down} r={r.downRisk} />
+                  <Cell s={r.up} r={r.upRisk} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      <footer className={styles.foot}>Read-only. Data: Pacifica API, Phoenix perp API, Jupiter quotes. Not financial advice.</footer>
+    </main>
+  );
+}
