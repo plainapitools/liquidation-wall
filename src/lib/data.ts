@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- untyped third-party JSON */
-// Server-only data: Pacifica perps (positions, books, prices), Phoenix perps (books), Jupiter spot quotes.
+// Server-only data: Pacifica perps (positions, books, prices), Jupiter Perps (on-chain positions), Phoenix perps (books), Jupiter spot quotes.
+import { jupLiq } from "./wall.ts";
 
 const PAC = "https://api.pacifica.fi/api/v1";
 const PHX = "https://perp-api.phoenix.trade";
@@ -66,8 +67,9 @@ export async function markets(): Promise<Market[]> {
   });
 }
 
-export type Position = { account: string; name?: string; symbol: string; side: "long" | "short"; size: number; entry: number; liq: number | null };
-export type Snapshot = { positions: Position[]; accounts: number; failed: number; at: number };
+/** venue absent = Pacifica (older snapshots have no venue field). */
+export type Position = { account: string; name?: string; venue?: "jupiter"; symbol: string; side: "long" | "short"; size: number; entry: number; liq: number | null };
+export type Snapshot = { positions: Position[]; accounts: number; failed: number; at: number; jup?: { positions: number; at: number } | null };
 
 /**
  * Every open position of the top `topN` Pacifica leaderboard accounts by open interest, with its liquidation price.
@@ -91,6 +93,72 @@ export async function crawl(topN = 400, concurrency = 2): Promise<Snapshot> {
   });
   const ok = lists.filter((l) => l != null);
   return { positions: ok.flat(), accounts: ok.length, failed: lists.length - ok.length, at: Date.now() };
+}
+
+// Jupiter Perps (JLP pool markets). Layout: public IDL (github.com/julianfssen/jupiter-perps-anchor-idl-parsing),
+// checked on-chain 2026-12-04: Position accounts are now 216 bytes (IDL says 210; the 6 new bytes are at the end).
+const RPC = process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com";
+const JUP = "PERPHjGBqRHArX4DySjwM6UJHiR3sWAatqfdBS2qQJu";
+const JUP_CUSTODY: Record<string, string> = {
+  SOL: "7xS2gz2bTp3fwCC7knJvUWTEU9Tycczu6VhJYKgi1wdz", ETH: "AQCGyheWPLeo6Qp9WpYS9m3Qj479t7R636N9ey1rEjEn", BTC: "5Pv3gM9JrFFH883SWAhvJC9RPYmo8UNxuFtv5bMMALkm",
+};
+const STABLE_CUSTODY = ["G18jKKXQwBbrHeiK3C9MRXhkHsLHf7XgCSisykV46EZa", "4vkNeXiYEUizLdrpdPS1eC2mccyM4NUPRtERrk6ZETkk"]; // USDC, USDT (short collateral)
+
+async function rpc(method: string, params: unknown[]): Promise<any> {
+  for (let i = 0; ; i++) {
+    const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }), signal: AbortSignal.timeout(120_000) });
+    const j = r.ok ? await r.json() : null;
+    if (j?.result) return j.result;
+    if (i >= 5) throw new Error(`rpc ${method} ${r.status} ${JSON.stringify(j?.error ?? "")}`);
+    await sleep(5000 * (i + 1)); // public RPC: ~1 getProgramAccounts at a time, 429 otherwise
+  }
+}
+
+const u64 = (b: Buffer, o: number) => Number(b.readBigUInt64LE(o)) / 1e6; // USD and prices have 6 decimals
+const u128 = (b: Buffer, o: number) => b.readBigUInt64LE(o) + (b.readBigUInt64LE(o + 8) << BigInt(64));
+function bs58(b: Buffer): string {
+  const A = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let n = BigInt("0x" + b.toString("hex")), s = "";
+  const B58 = BigInt(58);
+  while (n > BigInt(0)) { s = A[Number(n % B58)] + s; n /= B58; }
+  for (const x of b) { if (x) break; s = "1" + s; }
+  return s;
+}
+
+/**
+ * Every open Jupiter Perps position on SOL, ETH and BTC, read straight from chain (getProgramAccounts per custody).
+ * `size` is in tokens (size_usd / entry), like Pacifica's; `account` is the owner wallet.
+ */
+export async function jupPositions(minUsd = 100): Promise<Position[]> {
+  // Custody.fundingRateState.cumulativeInterestRate (u128 at byte 262). Borrow fee = (rate - position snapshot) x size / 1e9,
+  // using the rate of the position's collateral custody (longs: the market token, shorts: USDC or USDT).
+  const all = [...Object.values(JUP_CUSTODY), ...STABLE_CUSTODY];
+  const cust = await rpc("getMultipleAccounts", [all, { encoding: "base64", dataSlice: { offset: 262, length: 16 } }]);
+  const rate = new Map(all.map((k, i) => [k, u128(Buffer.from(cust.value[i].data[0], "base64"), 0)]));
+  const open: { pk: string; symbol: string; b: Buffer }[] = [];
+  for (const symbol of Object.keys(JUP_CUSTODY)) { // sequential on purpose: public RPC refuses parallel getProgramAccounts
+    // ~600K Position accounts per custody, most closed (size 0) and kept for reuse; memcmp cannot test "> 0", so slice small.
+    // Slice from byte 152: side u8, price, size_usd, collateral_usd, realised_pnl, cumulative_interest_snapshot u128.
+    const accts = await rpc("getProgramAccounts", [JUP, { encoding: "base64", dataSlice: { offset: 152, length: 49 }, filters: [{ dataSize: 216 }, { memcmp: { offset: 72, bytes: JUP_CUSTODY[symbol] } }] }]);
+    for (const a of accts) {
+      const b = Buffer.from(a.account.data[0], "base64");
+      if (u64(b, 9) >= minUsd && u64(b, 1) > 0) open.push({ pk: a.pubkey, symbol, b }); // ponytail: dust under $100 dropped to keep the snapshot small
+    }
+  }
+  // Second pass, open positions only: owner wallet (bytes 8..40) and collateral custody (104..136).
+  const out: Position[] = [];
+  for (let i = 0; i < open.length; i += 100) {
+    const r = await rpc("getMultipleAccounts", [open.slice(i, i + 100).map((o) => o.pk), { encoding: "base64", dataSlice: { offset: 8, length: 128 } }]);
+    r.value.forEach((v: any, k: number) => {
+      if (!v) return;
+      const { symbol, b } = open[i + k], h = Buffer.from(v.data[0], "base64");
+      const r0 = rate.get(bs58(h.subarray(96, 128)));
+      const sizeUsd = u64(b, 9), entry = u64(b, 1), side = b[0] === 1 ? "long" : "short";
+      const borrow = r0 == null ? 0 : Number(((r0 - u128(b, 33)) * b.readBigUInt64LE(9)) / BigInt(1e9)) / 1e6;
+      out.push({ account: bs58(h.subarray(0, 32)), venue: "jupiter", symbol, side, size: sizeUsd / entry, entry, liq: jupLiq(side, entry, sizeUsd, u64(b, 17), borrow) });
+    });
+  }
+  return out;
 }
 
 // Written every ~10 min by .github/workflows/snapshot.yml to the `data` branch.

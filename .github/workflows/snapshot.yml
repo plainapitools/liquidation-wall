@@ -1,4 +1,4 @@
-# Crawls Pacifica positions slowly (inside its rate limit) and publishes one JSON to the `data` branch.
+# Reads Jupiter Perps positions from chain, crawls Pacifica positions slowly (inside its rate limit) and publishes one JSON to the `data` branch.
 # The app only reads that file, so no visitor ever waits for a crawl. Then it warms the live endpoints.
 name: snapshot
 on:
@@ -16,6 +16,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node scripts/snapshot.ts > /tmp/snapshot.json
+        env: { SOLANA_RPC_URL: "${{ secrets.SOLANA_RPC_URL }}" }  # optional; empty = public mainnet RPC
       - name: Publish to data branch (single commit, force-pushed, no Vercel deploy)
         run: |
           mkdir /tmp/data && cd /tmp/data && git init -q -b data

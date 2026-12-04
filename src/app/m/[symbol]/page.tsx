@@ -3,13 +3,14 @@ import Link from "next/link";
 import { use, useEffect, useState } from "react";
 import styles from "../../page.module.css";
 
-type Row = { movePct: number; price: number; liqUsd: number; liqCount: number; bookUsd: number | null; phxUsd: number; ratio: number | null; risk: string };
+type Row = { movePct: number; price: number; liqUsd: number; liqCount: number; bookUsd: number | null; phxUsd: number; ratio: number | null; risk: string; jupUsd: number; jupCount: number };
 type Bin = { pct: number; price: number; longUsd: number; shortUsd: number };
-type Near = { account: string; name?: string; side: string; size: number; entry: number; liq: number; notional: number; distPct: number };
+type Near = { account: string; name?: string; venue: string; side: string; size: number; entry: number; liq: number; notional: number; distPct: number };
 type Data = {
   market: { symbol: string; mark: number; oi: number; funding: number; volume24h: number };
   rows: Row[]; bins: Bin[]; nearest: Near[]; phoenixListed: boolean;
   seen: { long: number; short: number; pct: number | null };
+  jupSeen: { long: number; short: number; count: number } | null;
   spot: { inUsd: number; outUsd: number } | null; accounts: number; at: number;
 };
 
@@ -48,6 +49,7 @@ export default function Market({ params }: { params: Promise<{ symbol: string }>
       <p className={styles.note}>
         Positions seen: {usd(d.seen.long)} long, {usd(d.seen.short)} short, about {d.seen.pct == null ? "?" : Math.round(d.seen.pct)}% of exchange open interest ({d.accounts} largest Pacifica leaderboard accounts).
         Liquidation prices assume other positions stay still; in a correlated dump real liquidations come earlier.
+        {d.jupSeen && <> Jupiter Perps: all {d.jupSeen.count} open on-chain positions, {usd(d.jupSeen.long)} long, {usd(d.jupSeen.short)} short (100% coverage, read from chain).</>}
       </p>
       <div className={styles.slider}>
         <label>Price move: <b className={falling ? styles.loss : styles.real}>{move > 0 ? "+" : ""}{move}%</b></label>
@@ -55,10 +57,12 @@ export default function Market({ params }: { params: Promise<{ symbol: string }>
       </div>
       <p className={styles.verdict}>{verdict}</p>
       <section className={styles.totals}>
-        <div><span>Liquidated in range</span><b className={styles[row.risk]}>{usd(row.liqUsd)}</b></div>
+        <div><span>Pacifica liquidated in range</span><b className={styles[row.risk]}>{usd(row.liqUsd)}</b></div>
         <div><span>Pacifica book in range</span><b>{row.bookUsd == null ? "unknown" : usd(row.bookUsd)}</b></div>
         <div><span>Cascade risk</span><b className={styles[row.risk]}>{row.risk}</b></div>
+        {d.jupSeen && <div><span>Jupiter Perps liquidated</span><b>{usd(row.jupUsd)}</b></div>}
       </section>
+      {d.jupSeen && <p className={styles.note}>Jupiter Perps: {usd(row.jupUsd)} ({row.jupCount} positions) liquidates in the same range. Jupiter liquidations close at the oracle price against the JLP pool, not into an order book, so they are not in the book risk ratio (Pacifica only).</p>}
       {d.phoenixListed && <p className={styles.note}>Cross-venue: Phoenix holds another {usd(row.phxUsd)} of {falling ? "bids" : "asks"} in the same range. Pacifica liquidations fill on Pacifica, so Phoenix depth only helps through arbitrage and is not in the risk ratio.</p>}
       {d.spot && (
         <p className={styles.note}>
@@ -67,7 +71,7 @@ export default function Market({ params }: { params: Promise<{ symbol: string }>
       )}
 
       <h2 className={styles.h2}>Where liquidations sit</h2>
-      <p className={styles.note}>Each bar: position notional that liquidates in that 1% price band. Green = longs (liquidate below price), red = shorts (above). Notional = size x liquidation price.</p>
+      <p className={styles.note}>Each bar: Pacifica + Jupiter Perps position notional that liquidates in that 1% price band. Green = longs (liquidate below price), red = shorts (above). Notional = size x liquidation price.</p>
       <div className={styles.heat}>
         {d.bins.map((b) => (
           <div key={b.pct} className={`${styles.bin} ${b.pct === move ? styles.binOn : ""}`} title={`${b.pct > 0 ? "+" : ""}${b.pct}% (${px(b.price)}): ${usd(b.longUsd + b.shortUsd)}`}>
@@ -80,11 +84,12 @@ export default function Market({ params }: { params: Promise<{ symbol: string }>
 
       <h2 className={styles.h2}>Closest to liquidation</h2>
       <table className={`${styles.table} ${styles.near}`}>
-        <thead><tr><th>Account</th><th>Side</th><th>Size at mark</th><th>Entry</th><th>Liquidation</th><th>Distance</th></tr></thead>
+        <thead><tr><th>Account</th><th>Venue</th><th>Side</th><th>Size at mark</th><th>Entry</th><th>Liquidation</th><th>Distance</th></tr></thead>
         <tbody>
           {d.nearest.map((p) => (
-            <tr key={p.account + p.side}>
+            <tr key={p.venue + p.account + p.side + p.entry}>
               <td>{p.name ?? short(p.account)}</td>
+              <td>{p.venue}</td>
               <td className={p.side === "long" ? styles.real : styles.loss}>{p.side}</td>
               <td>{usd(p.notional)}</td>
               <td>{px(p.entry)}</td>
@@ -95,7 +100,7 @@ export default function Market({ params }: { params: Promise<{ symbol: string }>
         </tbody>
       </table>
 
-      <footer className={styles.foot}>Read-only. Positions from Pacifica ({d.accounts} largest accounts, updated {new Date(d.at).toLocaleTimeString()}), books from Pacifica (Phoenix shown separately), spot quotes from Jupiter. Not financial advice.</footer>
+      <footer className={styles.foot}>Read-only. Positions from Pacifica ({d.accounts} largest accounts, updated {new Date(d.at).toLocaleTimeString()}) and Jupiter Perps (on-chain Position accounts), books from Pacifica (Phoenix shown separately), spot quotes from Jupiter. Not financial advice.</footer>
     </main>
   );
 }

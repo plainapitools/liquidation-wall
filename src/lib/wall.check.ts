@@ -1,6 +1,6 @@
 // Run: node src/lib/wall.check.ts  (Node 22.6+ strips types)
 import assert from "node:assert";
-import { absorb, bins, liquidated, live, risk, wall } from "./wall.ts";
+import { absorb, bins, jupLiq, liquidated, live, risk, wall } from "./wall.ts";
 
 const ps = [
   { symbol: "SOL", side: "long" as const, size: 100, liq: 60 },   // hit at -10% (mark 66.66 -> 59.99)
@@ -49,4 +49,9 @@ assert.equal(bs.find((b) => b.pct === -25)!.longUsd, 500);
 assert.equal(bs.find((b) => b.pct === 5)!.shortUsd, 1400);
 assert.equal(bs.find((b) => b.pct === 0)!.longUsd, 66.5);
 assert.equal(bs.reduce((s, b) => s + b.longUsd + b.shortUsd, 0), 7966.5); // ETH, null-liq and impossible sides excluded
+// Jupiter: real SOL long 11PjsYs6...ncN read on-chain 2026-12-04; Jupiter's own API showed liquidationPrice 29.94.
+const jl = jupLiq("long", 143.486464, 16.755624, 15.224968, 1.919773);
+assert.ok(Math.abs(jl! - 29.94) < 0.05, `jupLiq long ${jl}`);
+assert.ok(Math.abs(jupLiq("short", 100, 1000, 100, 0)! - 109.74) < 1e-9); // 100 + (100 - 0.6 - 0 - 2) * 100 / 1000
+assert.equal(jupLiq("long", 100, 1000, 1100, 0), null); // collateral above size: cannot be liquidated by price
 console.log("wall ok");

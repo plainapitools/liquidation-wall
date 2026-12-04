@@ -22,7 +22,7 @@ export async function GET(req: Request) {
       if (!m || liq == null) return { ...base, distPct: null, ahead: null, book: null };
       const pb = await pacBook(p.symbol, m.mark); // Pacifica book: where Pacifica liquidations fill
       // Others' liquidations that fire before price reaches yours (exclude your own position).
-      const others = pos.positions.filter((o) => o.account !== wallet);
+      const others = pos.positions.filter((o) => !o.venue && o.account !== wallet); // Pacifica only: measured against the Pacifica book
       const ahead = liquidated(others, p.symbol, m.mark, liq);
       const book = pb ? absorb(pb, m.mark, liq) : null;
       return { ...base, notional: Number(p.amount) * m.mark, distPct: ((liq - m.mark) / m.mark) * 100, ahead, book };

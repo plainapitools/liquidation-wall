@@ -66,3 +66,17 @@ export function bins(ps: Pos[], symbol: string, mark: number, maxPct = 40): Bin[
   }
   return out;
 }
+
+/**
+ * Jupiter Perps liquidation price, per https://docs.jup.ag/user-docs/trade/perps/liquidation :
+ * long  = price - ((collateral - close_fee - borrow_fee - size / max_lev) * price) / size, short = price + (same).
+ * max_lev 500 (custody pricing.maxLeverage = 5,000,000 bps on SOL/ETH/BTC, read on-chain 2026-12-04), close fee 6 bps base.
+ * Checked vs Jupiter's own API on 7 large positions (2026-12-04): within 0.25%. Its close fee was exactly 6 bps even on $3.5M,
+ * so the linear price-impact part is left out. Borrow fee here accrues up to the custody's last rate update only.
+ * Liquidation triggers on the oracle price, filled against the JLP pool, not an order book.
+ */
+export function jupLiq(side: "long" | "short", price: number, sizeUsd: number, collUsd: number, borrowUsd: number, maxLev = 500, closeBps = 6): number | null {
+  const d = ((collUsd - sizeUsd * closeBps / 1e4 - borrowUsd - sizeUsd / maxLev) * price) / sizeUsd;
+  const liq = side === "long" ? price - d : price + d;
+  return liq > 0 ? liq : null;
+}
