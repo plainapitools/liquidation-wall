@@ -173,6 +173,14 @@ export async function positions(): Promise<Snapshot> {
   });
 }
 
+export type Candle = { t: number; o: number; h: number; l: number; c: number };
+
+/** Pacifica 1-minute candles (past data never changes, so cached for a day). */
+export async function klines(symbol: string, start: number, end: number): Promise<Candle[]> {
+  const d = await getJson(`${PAC}/kline?symbol=${symbol}&interval=1m&start_time=${start}&end_time=${end}`, 4, 86400);
+  return (d.data ?? []).map((k: any) => ({ t: k.t, o: Number(k.o), h: Number(k.h), l: Number(k.l), c: Number(k.c) }));
+}
+
 export type Level = { price: number; usd: number };
 
 /** Pacifica bids and asks, aggregated wide enough to cover a ~20% move. */

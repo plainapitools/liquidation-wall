@@ -2,10 +2,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import styles from "./page.module.css";
+import WallChart from "./WallChart";
 
 type Side = { liqUsd: number; liqCount: number; bookUsd: number | null; ratio: number | null };
 type Row = { symbol: string; mark: number; oi: number; down: Side; up: Side; jupDown: number; jupUp: number; downRisk: string; upRisk: string; seen: { pct: number | null } };
 type Data = { rows: Row[]; accounts: number; failed: number; seenUsd: number; oiUsd: number; jupUsd: number; jupCount: number; at: number };
+type Sol = { market: { mark: number }; rows: { movePct: number; price: number; liqUsd: number; bookUsd: number | null; jupUsd: number }[] };
 type Mine = { symbol: string; side: string; size: number; entry: number; liq: number | null; mark: number | null; notional?: number; distPct: number | null; ahead: { usd: number; count: number } | null; book: number | null };
 
 const usd = (n: number) => (n >= 1e6 ? `$${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `$${Math.round(n / 1000)}K` : `$${Math.round(n)}`);
@@ -24,6 +26,7 @@ export default function Home() {
   const [mine, setMine] = useState<Mine[] | null>(null);
   const [mineErr, setMineErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [sol, setSol] = useState<Sol | null>(null);
 
   async function checkMine(e: React.FormEvent) {
     e.preventDefault();
@@ -37,15 +40,28 @@ export default function Home() {
   }
 
   useEffect(() => {
+    fetch("/api/wall?symbol=SOL").then((r) => (r.ok ? r.json() : null)).then(setSol).catch(() => {});
     fetch("/api/wall").then(async (r) => { const j = await r.json(); if (r.ok) setD(j); else setErr(j.error); }).catch(() => setErr("Something broke"));
   }, []);
 
+  const s10 = sol?.rows.find((r) => r.movePct === -10);
   const rows = [...(d?.rows ?? [])].sort((a, b) => Math.max(RANK[b.downRisk], RANK[b.upRisk]) - Math.max(RANK[a.downRisk], RANK[a.upRisk]) || b.oi - a.oi);
 
   return (
     <main className={styles.main}>
       <header className={styles.head}>
         <h1>Liquidation Wall</h1>
+        <p className={styles.verdict}>
+          {s10 ? <>If SOL falls 10% to ${s10.price.toFixed(2)}, <b className={styles.real}>{usd(s10.liqUsd)}</b> of Pacifica longs get force-sold into {s10.bookUsd == null ? "an unknown amount" : <b>{usd(s10.bookUsd)}</b>} of Pacifica bids{s10.jupUsd >= 1000 ? <>, and Jupiter Perps closes another <b className={styles.real}>{usd(s10.jupUsd)}</b> against its pool</> : ""}.</> : "Where Solana perp traders get force-closed if price moves."}
+        </p>
+      </header>
+      <section className={styles.hero}>
+        {sol ? <WallChart rows={sol.rows} mark={sol.market.mark} /> : <div className={styles.heroEmpty}>Loading the SOL wall...</div>}
+        <p className={styles.muted}>
+          <span className={styles.real}>■</span> longs and <span className={styles.loss}>■</span> shorts force-closed as SOL moves (faded = Jupiter Perps), <b>—</b> Pacifica order book in the same range (log scale). Solid bars above the line: more forced orders than the book can take. <Link href="/m/SOL" className={styles.sym}>Open the SOL wall →</Link> <Link href="/replay" className={styles.sym}>Replay a real crash →</Link>
+        </p>
+      </section>
+      <header className={styles.head}>
         <p>Where Solana perp traders get force-closed if price moves, and whether the order books can take it. Positions from Pacifica and Jupiter Perps (on-chain), order books from Pacifica, cross-venue books from Phoenix, spot from Jupiter.</p>
       </header>
       <form onSubmit={checkMine} className={styles.form}>

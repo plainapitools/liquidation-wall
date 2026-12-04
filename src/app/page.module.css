@@ -30,7 +30,7 @@
 @media (max-width: 640px) {
   .table th, .table td { padding: 10px 6px; }
   .overview th:nth-child(2), .overview td:nth-child(2) { display: none; }
-  .near th:nth-child(4), .near td:nth-child(4) { display: none; }
+  .near th:nth-child(2), .near td:nth-child(2), .near th:nth-child(4), .near td:nth-child(4), .near th:nth-child(5), .near td:nth-child(5) { display: none; }
   .riskInline { display: block; }
   .totals b { font-size: 24px; }
 }
@@ -64,3 +64,6 @@
 .long { background: var(--accent); }
 .short { background: var(--bad); }
 .binLabel { position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.hero { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin: 0 0 28px; }
+.heroEmpty { aspect-ratio: 8 / 3; display: grid; place-items: center; color: var(--muted); }
+.head .verdict { color: var(--fg); max-width: none; }

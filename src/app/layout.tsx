@@ -12,10 +12,13 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+const description = "Where Solana perp traders get liquidated if price moves, and whether the order books can absorb it.";
 export const metadata: Metadata = {
-  
+  metadataBase: new URL("https://liquidation-wall.vercel.app"),
   title: "Liquidation Wall",
-  description: "Where Solana perp traders get liquidated if price moves, and whether the order books can absorb it.",
+  description,
+  openGraph: { title: "Liquidation Wall", description },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({
