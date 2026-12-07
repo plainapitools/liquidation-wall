@@ -115,7 +115,7 @@ export default function Home() {
           </table>
         </>
       )}
-      <footer className={styles.foot}>Read-only. Data: Pacifica API, Jupiter Perps program accounts (Solana RPC), Phoenix perp API, Jupiter quotes. Not financial advice.</footer>
+      <footer className={styles.foot}>Read-only. Data: Pacifica API, Jupiter Perps program accounts (Solana RPC), Phoenix perp API, Jupiter quotes. Not financial advice. <Link href="/data">Data feed</Link></footer>
     </main>
   );
 }

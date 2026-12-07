@@ -1,0 +1,45 @@
+{
+  "generated_from_snapshot_at": "2026-12-07T06:24:04.168Z",
+  "market": "SOL",
+  "mark": 62.1,
+  "coverage": {
+    "jupiter_positions": 3835,
+    "pacifica_accounts": 394
+  },
+  "bands": [
+    {
+      "pct": -3,
+      "price": 60.23,
+      "long_liq_usd": 681495,
+      "short_liq_usd": 0
+    },
+    {
+      "pct": -2,
+      "price": 60.86,
+      "long_liq_usd": 849627,
+      "short_liq_usd": 0
+    },
+    {
+      "pct": -1,
+      "price": 61.48,
+      "long_liq_usd": 331819,
+      "short_liq_usd": 0
+    }
+  ],
+  "positions_nearest_liq": [
+    {
+      "venue": "jupiter",
+      "side": "long",
+      "size_sol": 310.1,
+      "entry": 61.75,
+      "liq_price": 61.66
+    },
+    {
+      "venue": "jupiter",
+      "side": "long",
+      "size_sol": 32.21,
+      "entry": 61.86,
+      "liq_price": 61.64
+    }
+  ]
+}
