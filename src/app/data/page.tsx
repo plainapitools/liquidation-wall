@@ -4,8 +4,7 @@ import styles from "../page.module.css";
 import sample from "./sample.json";
 
 // ponytail: placeholder, the owner must confirm or replace before the first email goes out.
-const CONTACT_EMAIL = "nikasabbather@gmail.com";
-const mail = (subject: string) => `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}`;
+const TELEGRAM = "Plainapitools";
 
 export const metadata: Metadata = {
   title: "Solana perps liquidation data feed",
@@ -64,11 +63,11 @@ export default function Page() {
         <tbody>
           <tr><td><b>Builder</b></td><td>$49 / month</td><td>Personal use. Bands and positions in the schema above, refreshed about every 10 minutes. API key and 7-day history: on request, built within 7 days of your order.</td></tr>
           <tr><td><b>Team</b></td><td>$199 / month</td><td>Commercial use. Everything in Builder. Webhook alert when a band crosses a threshold you set: on request, built within 7 days of your order.</td></tr>
-          <tr><td><b>Custom</b></td><td>Talk to us</td><td>Data license, extra markets or venues, your own schema. Email us.</td></tr>
+          <tr><td><b>Custom</b></td><td>Talk to us</td><td>Data license, extra markets or venues, your own schema. Message us.</td></tr>
         </tbody>
       </table>
       <p className={styles.note}>Payment: USDC on Solana, by invoice, monthly. Cancel any month. No history is stored yet; it starts when the first customer asks for it.</p>
-      <p><a href={mail("Liquidation feed")} className={styles.sym}>Email {CONTACT_EMAIL} →</a></p>
+      <p><a href={`https://t.me/${TELEGRAM}`} target="_blank" rel="noreferrer" className={styles.sym}>Message @{TELEGRAM} on Telegram →</a></p>
 
       <footer className={styles.foot}>Read-only data, not financial advice. <Link href="/">Back to the wall</Link></footer>
     </main>
